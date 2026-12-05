@@ -8,12 +8,14 @@ BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
 ACTIVE_FILE = MODELS_DIR / "active_model.json"
 
+
+# Function to register a new model with its metadata and version number
 def register_model(model_file, version):
 
     model_file = Path(model_file)
     metadata_file = model_file.with_name(f"{model_file.stem}_metadata.json")
     model_dir = MODELS_DIR / version
-
+    # Ensure the models directory exists
     if not model_file.is_file():
         raise FileNotFoundError(f"Model not found: {model_file}")
 
@@ -40,20 +42,21 @@ def register_model(model_file, version):
 
     print(f"Registered model {version}")
 
-
+# Function to activate a specific model version and update the active model file
 def activate_model(version):
 
     model_path = MODELS_DIR / version / "model.pkl"
-
+    # Ensure the model exists before activating it
     if not model_path.exists():
         raise FileNotFoundError(f"Model {version} does not exist")
-
+    
+    # Update the active model file with the new version
     with open(ACTIVE_FILE, "w") as f:
         json.dump({"active_version": version}, f, indent=4)
 
     print(f"Active model changed to {version}")
 
-# loads and caches the current model version
+# Function to load and cache the current model version
 @lru_cache(maxsize=4)
 def load_model(version):
     model_path = MODELS_DIR / version / "model.pkl"
@@ -61,7 +64,7 @@ def load_model(version):
     with open(model_path, "rb") as f:
         return pickle.load(f)
 
-# retrieves current model version
+# Function to retrieve the current model version
 def get_model():
     with open(MODELS_DIR / "active_model.json", "r") as f:
         version = json.load(f)["active_version"]
@@ -71,7 +74,7 @@ def get_model():
 
     return load_model(version), metadata, version
 
-# lists all registered models with their metadata and active status
+# Function to list all registered models with their metadata and active status
 def list_models():
     with open(ACTIVE_FILE, "r") as f:
         active_version = json.load(f)["active_version"]
@@ -83,10 +86,10 @@ def list_models():
 
         if not metadata_file.is_file():
             continue
-
+        
         with open(metadata_file, "r") as f:
             metadata = json.load(f)
-
+        # Add active status to metadata
         metadata["active"] = model_dir.name == active_version
         models.append(metadata)
 

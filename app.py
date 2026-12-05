@@ -575,7 +575,11 @@ def admin():
         "admin.html", models=models, predictions=predictions.to_dict(orient="records")
     )
 
-
+# this route is used to handle the registration of a new model. 
+# It validates the input, saves the uploaded model and metadata 
+# files to a temporary directory, and calls the register_model 
+# function to register the model. It also handles errors and displays 
+# appropriate flash messages.
 @app.route("/admin/register", methods=["POST"])
 def admin_register():
     version = request.form.get("version", "").strip()
@@ -586,7 +590,7 @@ def admin_register():
         flash("Please provide a version, model file, and metadata file.", "admin")
         return redirect(url_for("admin"))
 
-    if not version.startswith("v") or not version[1:].isdigit():
+    if not version.startswith("v"): #or not version[1:].isdigit():
         flash("Model version must use the format v5, v6, etc.", "admin")
         return redirect(url_for("admin"))
 
@@ -613,7 +617,9 @@ def admin_register():
 
     return redirect(url_for("admin"))
 
-
+# this route is used to activate a specific model version. 
+# It calls the activate_model function , handles errors, and 
+# displays the appropriate flash messages.    
 @app.route("/admin/activate/<version>", methods=["POST"])
 def admin_activate(version):
     try:
