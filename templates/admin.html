@@ -10,7 +10,7 @@
 </head>
 
 <body>
-
+    <!-- Navigation bar -->
     <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
         <div class="container">
             <a class="navbar-brand" href="{{ url_for('home') }}">
@@ -30,6 +30,7 @@
 
 
     <div class="container mt-4">
+        <!-- Registered models section -->
         <h3>Registered Models</h3>
         {% with messages = get_flashed_messages(category_filter=["admin"]) %}
         {% if messages %}
@@ -40,7 +41,7 @@
         </div>
         {% endif %}
         {% endwith %}
-
+        <!-- Table for displaying registered models -->
         <table class="table table-bordered bg-white mt-3">
             <thead>
                 <tr>
@@ -73,13 +74,16 @@
                 {% endfor %}
             </tbody>
         </table>
+        <!-- Prediction history section -->
         <h3 class="mt-5">Prediction History</h3>
 
         <div class="table-responsive">
+            <!-- Table for displaying prediction history -->
 
             <table class="table table-bordered bg-white mt-3">
                 <thead>
 
+                    <!-- Table header for prediction history -->
                     <thead>
                         <tr>
                             <th>Timestamp</th>
@@ -96,6 +100,7 @@
 
                 </thead>
                 <tbody>
+                    <!-- Loop through prediction history and display each prediction -->
                     {% for prediction in predictions %}
                     <tr>
                         <td>{{ prediction.timestamp }}</td>
@@ -126,27 +131,29 @@
                 </tbody>
             </table>
         </div>
-
+        <!-- Register new model section -->
         <h3 class="mt-5">Register New Model</h3>
 
         <form action="{{ url_for('admin_register') }}" method="post" enctype="multipart/form-data"
             class="bg-white p-4 border rounded mt-3">
+            <!-- Form for registering a new model -->
 
             <div class="form-group">
                 <label for="version">Model Version</label>
                 <input type="text" class="form-control" id="version" name="version" placeholder="e.g. v5" required>
             </div>
-
+            <!-- Model version input -->
             <div class="form-group">
                 <label for="model_file">Trained Model (.pkl)</label>
                 <input type="file" class="form-control-file" id="model_file" name="model_file" accept=".pkl" required>
             </div>
-
+            <!-- Trained model file input -->
             <div class="form-group">
                 <label for="metadata_file">Model Metadata (.json)</label>
                 <input type="file" class="form-control-file" id="metadata_file" name="metadata_file" accept=".json"
                     required>
             </div>
+            <!-- Model metadata file input -->
 
             <button type="submit" class="btn btn-primary">
                 Register Model

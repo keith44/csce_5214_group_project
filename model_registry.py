@@ -71,7 +71,7 @@ def get_model():
 
     with open(MODELS_DIR / version / "metadata.json", "r") as f:
         metadata = json.load(f)
-
+    # return the loaded model, its metadata, and the version number
     return load_model(version), metadata, version
 
 # Function to list all registered models with their metadata and active status
@@ -80,7 +80,7 @@ def list_models():
         active_version = json.load(f)["active_version"]
 
     models = []
-
+    # iterate through all model directories and collect their metadata
     for model_dir in sorted(MODELS_DIR.glob("v*")):
         metadata_file = model_dir / "metadata.json"
 

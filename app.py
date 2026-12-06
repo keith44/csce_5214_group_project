@@ -53,6 +53,7 @@ valid_flights = {
     for row in flight_options
 }
 
+
 # This function is used to run predictions and log them in the database. It is called from both the /predict and /compare-dates routes.
 def run_predictions(flights, prediction_type, airlines, dates, log_indices=None):
     start = perf_counter()
@@ -79,8 +80,9 @@ def run_predictions(flights, prediction_type, airlines, dates, log_indices=None)
 
     return prices, metadata
 
+
 # Helper function to render the home page
-# takes in the prediction text, error text, form values, interval text, flight summary, date comparison, 
+# takes in the prediction text, error text, form values, interval text, flight summary, date comparison,
 # potential savings, date comparison airline, and airline comparisons and returns the rendered home.html template
 def show_home(
     prediction_text="",
@@ -152,6 +154,7 @@ def show_home(
     )
 
 
+# Home route for the flight prediction application
 @app.route("/")
 def home():
     results = get_flashed_messages(category_filter=["prediction"])
@@ -162,6 +165,7 @@ def home():
     return show_home()
 
 
+# Route for handling flight price predictions
 @app.route("/predict", methods=["POST"])
 def predict():
     form = request.form.to_dict()
@@ -179,9 +183,10 @@ def predict():
             ),
             400,
         )
+    # Start the prediction process and measure its duration.
     start = perf_counter()
     version = None
-    # this block is used to validate the departure and arrival times, calculate the duration, and prepare 
+    # this block is used to validate the departure and arrival times, calculate the duration, and prepare
     # the flight data for prediction. It also handles exceptions and logs predictions in case of errors.
     try:
         departure = pd.to_datetime(form["Dep_Time"], format="%Y-%m-%dT%H:%M")
@@ -209,24 +214,24 @@ def predict():
                 }
             ]
         )
-
+        # Log the start time for the prediction to measure response time.
         start = perf_counter()
-
+        # Run the prediction using the prepared flight data.
         prices, metadata = run_predictions(
             flight.to_dict(orient="records"),
             "original",
             [airline],
             [departure.strftime("%Y-%m-%d")],
         )
-
+        # Extract the predicted fare and prediction interval from the metadata.
         predicted_fare = float(prices[0])
         interval = metadata["prediction_interval"]
         margin = interval["margin"]
         coverage = interval["coverage"]
-
+        # Compute the lower and upper bounds of the prediction interval.
         lower = max(0, predicted_fare - margin)
         upper = predicted_fare + margin
-
+        # Calculate the response time for the prediction.
         response_time = (perf_counter() - start) * 1000
 
         # This allows the prediction results to be displayed on the home page,
@@ -255,7 +260,7 @@ def predict():
         )
 
         return redirect(url_for("home"), code=303)
-
+    # Handle known exceptions such as ValueError and KeyError.
     except (ValueError, KeyError) as error:
         return show_home(error_text=str(error), form_values=form), 400
     except FileNotFoundError:
@@ -268,7 +273,7 @@ def predict():
         )
     except Exception as e:
         response_time = (perf_counter() - start) * 1000
-
+        # Log the prediction error along with the response time.
         log_prediction(version, None, response_time, "error", str(e))
 
         app.logger.exception("Flight price prediction failed")
@@ -281,24 +286,27 @@ def predict():
             500,
         )
 
-# This route is used to compare flight prices for different departure dates for the same airline. 
+
+# This route is used to compare flight prices for different departure dates for the same airline.
 # It takes in the source, destination, airline, stops, departure time, arrival time, and comparison
-# airline from the form. It validates the input and generates predictions for the selected airline 
-# and the comparison airline for + or - 3 days around the selected departure date. 
+# airline from the form. It validates the input and generates predictions for the selected airline
+# and the comparison airline for + or - 3 days around the selected departure date.
 @app.route("/compare-dates", methods=["POST"])
 def compare_dates():
     form = request.form.to_dict()
-
+    # Extract form values for the flight comparison.
     source = form.get("Source", "")
     destination = form.get("Destination", "")
     airline = form.get("airline", "")
     stops = form.get("stops", "")
-
     compare_airline = form.get("compare_airline", airline)
     selected_airlines = request.form.getlist("selected_airlines")
+    # Combine the selected airlines with the main airline for comparison.
     all_airlines = [airline] + selected_airlines
 
     # Validate the requested comparison.
+    # Ensure no more than 2 additional airlines are selected, all airlines are unique,
+    # the comparison airline is included, and all flights are valid.
     if (
         len(selected_airlines) > 2
         or len(set(all_airlines)) != len(all_airlines)
@@ -322,10 +330,12 @@ def compare_dates():
 
         if duration_minutes < 30:
             raise ValueError("Arrival must be at least 30 minutes after departure.")
+
         # This function is used to create a flight dictionary with the required features for prediction.
-        # It takes in the airline, departure time, and arrival time and returns a dictionary with 
-        # the airline, source, destination, stops, month, day, departure hour, departure minute, 
+        # It takes in the airline, departure time, and arrival time and returns a dictionary with
+        # the airline, source, destination, stops, month, day, departure hour, departure minute,
         # arrival hour, arrival minute, and duration in minutes.
+        # The returned dictionary is used as input for the prediction model.
         def make_flight(a, dep, arr):
             return {
                 "Airline": a,
@@ -350,12 +360,13 @@ def compare_dates():
             arr = arrival + pd.Timedelta(days=offset)
             flights.append(make_flight(compare_airline, dep, arr))
 
-                # Get predictions and metadata for airline and date comparisons.
+        # Get predictions and metadata for airline and date comparisons.
         predictions, metadata = run_predictions(
             flights,
             "date_comparison",
             all_airlines + [compare_airline] * 7,
-            [departure.strftime("%Y-%m-%d")] * len(all_airlines) + [
+            [departure.strftime("%Y-%m-%d")] * len(all_airlines)
+            + [
                 (departure + pd.Timedelta(days=i)).strftime("%Y-%m-%d")
                 for i in range(-3, 4)
             ],
@@ -363,14 +374,15 @@ def compare_dates():
         )
 
         # Separate airline and date prediction results.
-        card_prices = predictions[:len(all_airlines)]
-        date_prices = predictions[len(all_airlines):]
+        card_prices = predictions[: len(all_airlines)]
+        date_prices = predictions[len(all_airlines) :]
 
         # Get the prediction interval metadata.
         interval = metadata["prediction_interval"]
         margin = interval["margin"]
         coverage = interval["coverage"]
 
+        # Format the prediction interval for display.
         def format_interval(price):
             return (
                 f"{coverage:.0%} prediction interval: "
@@ -381,6 +393,9 @@ def compare_dates():
         # Build the airline comparison table.
         airline_comparisons = []
 
+        # Skip the first airline as it is the original airline.
+        # Build the airline comparison table for all selected airlines
+        #  except the first one (which is the original airline).
         for a, price in zip(selected_airlines, card_prices[1:]):
             airline_comparisons.append(
                 {
@@ -395,8 +410,10 @@ def compare_dates():
         selected_price = float(date_prices[3])
         savings = max(0, selected_price - lowest_price)
 
-        comparison = []
 
+        # Build the seven-day comparison table for the selected departure date and surrounding dates.
+        comparison = []
+       
         for offset, price in zip(range(-3, 4), date_prices):
             date = departure + pd.Timedelta(days=offset)
 
@@ -449,6 +466,7 @@ def compare_dates():
             500,
         )
 
+
 # This route is used to compare flight prices for different airlines for the same departure date.
 @app.route("/compare-airlines", methods=["POST"])
 def compare_airlines():
@@ -461,7 +479,7 @@ def compare_airlines():
     selected_airlines = request.form.getlist("selected_airlines")
     new_airline = form.get("other_airline", "")
     selected_airlines.append(new_airline)
-    # this block limits the number of airlines that can be compared to 2 and checks for duplicates and invalid airlines. 
+    # this block limits the number of airlines that can be compared to 2 and checks for duplicates and invalid airlines.
     # as well as validation checks
     if (
         len(selected_airlines) > 2
@@ -475,7 +493,7 @@ def compare_airlines():
             show_home(error_text="Invalid airline comparison.", form_values=form),
             400,
         )
-    # this block validates the departure and arrival times, calculates the duration, 
+    # this block validates the departure and arrival times, calculates the duration,
     # and prepares the flight data for prediction. It also handles exceptions and logs predictions in case of errors.
     try:
         # convert the departure and arrival times from the form to datetime objects and calculate the duration in minutes
@@ -483,11 +501,14 @@ def compare_airlines():
         arrival = pd.to_datetime(form["Arrival_Time"], format="%Y-%m-%dT%H:%M")
         duration_minutes = int((arrival - departure).total_seconds() / 60)
 
+        # Ensure that the flight duration is at least 30 minutes.
         if duration_minutes < 30:
             raise ValueError("Arrival must be at least 30 minutes after departure.")
-
+        
+        # build a list of flight dictionaries for the selected airline 
+        # and any additional airlines to compare.
         flights = []
-        # build a list of flight dictionaries for the selected airline and any additional airlines to compare.
+       
         for a in [airline] + selected_airlines:
             flights.append(
                 {
@@ -504,7 +525,7 @@ def compare_airlines():
                     "minutes": duration_minutes,
                 }
             )
-
+        # run predictions for the original airline and the selected comparison airlines
         prices, metadata = run_predictions(
             flights,
             "airline_comparison",
@@ -517,13 +538,14 @@ def compare_airlines():
         margin = interval["margin"]
         coverage = interval["coverage"]
 
+        # define a helper function to format the prediction interval for display
         def format_interval(price):
             return (
                 f"{coverage:.0%} prediction interval: "
                 f"Rs. {max(0, price - margin):,.2f} "
                 f"to Rs. {price + margin:,.2f}"
             )
-
+        # build the list of airline comparisons for display, skipping the original airline
         comparisons = [
             {
                 "airline": a,
@@ -553,7 +575,8 @@ def compare_airlines():
         )
 
         return redirect(url_for("home"), code=303)
-
+    
+    # handle errors related to value and key issues
     except (ValueError, KeyError) as error:
         return show_home(error_text=str(error), form_values=form), 400
     except Exception:
@@ -563,11 +586,14 @@ def compare_airlines():
             500,
         )
 
-# this route is used to display the admin page, which shows the list of registered models and the most 
-# recent predictions from the database. It retrieves the list of models and predictions, sorts the 
+
+# this route is used to display the admin page, which shows the list of registered models and the most
+# recent predictions from the database. It retrieves the list of models and predictions, sorts the
 # predictions by timestamp in descending order, and renders the admin.html template with the models and predictions data.
 @app.route("/admin")
 def admin():
+    # retrieve the list of registered models and 
+    # the most recent predictions for display on the admin page
     models = list_models()
     predictions = get_predictions().sort_values("timestamp", ascending=False).head(20)
 
@@ -575,10 +601,11 @@ def admin():
         "admin.html", models=models, predictions=predictions.to_dict(orient="records")
     )
 
-# this route is used to handle the registration of a new model. 
-# It validates the input, saves the uploaded model and metadata 
-# files to a temporary directory, and calls the register_model 
-# function to register the model. It also handles errors and displays 
+
+# this route is used to handle the registration of a new model.
+# It validates the input, saves the uploaded model and metadata
+# files to a temporary directory, and calls the register_model
+# function to register the model. It also handles errors and displays
 # appropriate flash messages.
 @app.route("/admin/register", methods=["POST"])
 def admin_register():
@@ -586,20 +613,23 @@ def admin_register():
     model_file = request.files.get("model_file")
     metadata_file = request.files.get("metadata_file")
 
+    # validate the input and ensure all required files are provided
     if not version or not model_file or not metadata_file:
         flash("Please provide a version, model file, and metadata file.", "admin")
         return redirect(url_for("admin"))
-
-    if not version.startswith("v"): #or not version[1:].isdigit():
+    
+    # ensure the version follows the expected format
+    if not version.startswith("v"):  # or not version[1:].isdigit():
         flash("Model version must use the format v5, v6, etc.", "admin")
         return redirect(url_for("admin"))
-
+    # ensure the uploaded files have the correct extensions
     if not model_file.filename.endswith(".pkl") or not metadata_file.filename.endswith(
         ".json"
     ):
         flash("Please upload a .pkl model and a .json metadata file.", "admin")
         return redirect(url_for("admin"))
-
+    
+    # attempt to save the files to a temporary directory and register the model
     try:
         with TemporaryDirectory() as temp_dir:
             model_path = Path(temp_dir) / "model.pkl"
@@ -617,11 +647,14 @@ def admin_register():
 
     return redirect(url_for("admin"))
 
-# this route is used to activate a specific model version. 
-# It calls the activate_model function , handles errors, and 
-# displays the appropriate flash messages.    
+
+# this route is used to activate a specific model version.
+# It calls the activate_model function , handles errors, and
+# displays the appropriate flash messages.
 @app.route("/admin/activate/<version>", methods=["POST"])
 def admin_activate(version):
+    
+    # attempt to activate the specified model version and handle any errors
     try:
         activate_model(version)
         flash(f"Model {version} activated successfully.", "admin")

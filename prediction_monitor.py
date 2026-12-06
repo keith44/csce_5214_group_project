@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 DB_PATH = Path(__file__).resolve().parent / "predictions.db"
 
 
+# Initialize the database and create the predictions table if it doesn't exist
 def init_db():
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("""
@@ -26,6 +27,7 @@ def init_db():
         """)
 
 
+# Function to log a prediction into the database
 def log_prediction(
     model_version,
     predicted_price,
@@ -66,6 +68,7 @@ def log_prediction(
         )
 
 
+# function to retrieve all logged predictions
 def get_predictions():
 
     with sqlite3.connect(DB_PATH) as conn:
